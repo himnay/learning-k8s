@@ -1,0 +1,62 @@
+server:
+  port: ${SERVER_PORT:8081}
+  shutdown: graceful          # finish running requests when Kubernetes stops the pod
+  tomcat:
+    use-relative-redirects: true   # the Ingress has another port than the pod
+
+spring:
+  application:
+    name: catalog-service
+  config:
+    # In the cluster the Secret is mounted here: one file per key, for example POSTGRES_PASSWORD
+    import: "optional:configtree:/etc/shop-secrets/"
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  threads:
+    virtual:
+      enabled: true
+  docker:
+    compose:
+      file: docker-compose.postgres.yml
+      lifecycle-management: start-only   # other projects use the same database, so leave it running
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:postgres}
+    username: ${POSTGRES_USER:admin}
+    password: ${POSTGRES_PASSWORD:admin}
+    hikari:
+      schema: k8s_catalog   # own schema: the other service must not see these tables
+      maximum-pool-size: 5
+      initialization-fail-timeout: 60000   # the database may start later than this service
+  flyway:
+    default-schema: k8s_catalog   # Flyway creates it at the first start
+
+shop:
+  instance:
+    pod: ${POD_NAME:local}
+    node: ${NODE_NAME:local}
+    environment: ${SHOP_ENVIRONMENT:local}
+  order-service:
+    url: ${ORDER_SERVICE_URL:http://localhost:8082}
+    timeout: 2s
+
+springdoc:
+  # below the path of the API, so the Ingress needs no extra rule
+  swagger-ui:
+    path: /api/products/swagger-ui.html
+  api-docs:
+    path: /api/products/v3/api-docs
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9081}   # own port: the Ingress cannot reach it, and probes don't wait behind user requests
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-components: always
+      probes:
+        enabled: true
+      # The groups liveness and readiness stay at their default, without the database:
+      # a database problem would otherwise restart or disconnect every pod at once.

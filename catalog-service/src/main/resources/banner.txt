@@ -1,0 +1,15 @@
+${AnsiColor.51}    ____      _        _
+${AnsiColor.45}   / ___|__ _| |_ __ _| | ___   __ _
+${AnsiColor.39}  | |   / _` | __/ _` | |/ _ \ / _` |
+${AnsiColor.63}  | |__| (_| | || (_| | | (_) | (_| |
+${AnsiColor.99}   \____\__,_|\__\__,_|_|\___/ \__, |
+${AnsiColor.99}                               |___/
+${AnsiColor.DEFAULT}
+${AnsiColor.GREEN} :: catalog-service ::${AnsiColor.DEFAULT} (v0.0.1-SNAPSHOT)
+${AnsiColor.GREEN} :: Spring Boot ::${AnsiColor.DEFAULT}     (${spring-boot.version})
+${AnsiColor.GREEN} :: Java ::${AnsiColor.DEFAULT}            (${java.version})
+${AnsiColor.GREEN} :: Port ::${AnsiColor.DEFAULT}            ${server.port}
+${AnsiColor.GREEN} :: Database ::${AnsiColor.DEFAULT}        ${spring.datasource.url}
+${AnsiColor.GREEN} :: Profile ::${AnsiColor.DEFAULT}         ${spring.profiles.active:default}
+
+ The products of the shop, and on request the orders for each of them.

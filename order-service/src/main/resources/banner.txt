@@ -1,0 +1,14 @@
+${AnsiColor.51}    ___          _
+${AnsiColor.45}   / _ \ _ __ __| | ___ _ __
+${AnsiColor.39}  | | | | '__/ _` |/ _ \ '__|
+${AnsiColor.63}  | |_| | | | (_| |  __/ |
+${AnsiColor.99}   \___/|_|  \__,_|\___|_|
+${AnsiColor.DEFAULT}
+${AnsiColor.GREEN} :: order-service ::${AnsiColor.DEFAULT} (v0.0.1-SNAPSHOT)
+${AnsiColor.GREEN} :: Spring Boot ::${AnsiColor.DEFAULT}     (${spring-boot.version})
+${AnsiColor.GREEN} :: Java ::${AnsiColor.DEFAULT}            (${java.version})
+${AnsiColor.GREEN} :: Port ::${AnsiColor.DEFAULT}            ${server.port}
+${AnsiColor.GREEN} :: Database ::${AnsiColor.DEFAULT}        ${spring.datasource.url}
+${AnsiColor.GREEN} :: Profile ::${AnsiColor.DEFAULT}         ${spring.profiles.active:default}
+
+ The orders of the shop, and on request the product of each of them.
