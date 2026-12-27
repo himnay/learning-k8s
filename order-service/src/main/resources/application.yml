@@ -15,10 +15,6 @@ spring:
   threads:
     virtual:
       enabled: true
-  docker:
-    compose:
-      file: docker-compose.postgres.yml
-      lifecycle-management: start-only   # other projects use the same database, so leave it running
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:postgres}
     username: ${POSTGRES_USER:admin}

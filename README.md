@@ -134,7 +134,7 @@ Open http://dashboard.localhost:8088 and paste the token.
 
 Every node of the cluster is a container. The numbers show the order: 1 to 8 is a deployment, 9 to 13 is a request.
 
-<img src="images/diagrams/readme-cluster.webp" width="1000" alt="The cluster: control plane, two worker nodes, add-ons, registry and load balancer, with the steps of a deployment and of a request">
+<img src="images/diagrams/readme-cluster.webp" width="1000" alt="The cluster: control plane, two worker nodes, add-ons, registry, NGINX load balancer, NGINX Ingress Controller and NGINX Gateway Fabric, with the steps of a deployment and of a request">
 
 [k3s](https://k3s.io) is a complete, certified Kubernetes in one program. It differs from a big cluster in two places: the control plane is
 a single process, and the state is in SQLite instead of etcd. For everything you do with it, that makes no difference.
@@ -148,7 +148,7 @@ a single process, and the state is in SQLite instead of etcd. For everything you
 |---|---|
 | `k3s-server` | the control plane. A taint keeps applications away from it |
 | `k3s-agent-1`, `k3s-agent-2` | the workers. Their labels say they stand in different zones, one with an ssd and one with an hdd |
-| `load-balancer` | plays the load balancer of a cloud: passes connections to a worker that is alive |
+| `load-balancer` | nginx; plays the load balancer of a cloud: passes connections to a worker that is alive |
 | `registry` | holds the two images; the nodes fetch them from here |
 | `catalog-image`, `order-image`, `image-push` | build the images and push them, then end |
 | `deployer` | runs [cluster/deploy.sh](cluster/deploy.sh) with `kubectl` and `helm`, then ends |
@@ -202,7 +202,7 @@ constant traffic, a rollout of both services lost none of 275 requests.
 
 ## <span style="color:hsl(196,80%,58%)">5. 🌐 <a name="h-05-the-way-of-a-request"><img src="images/icons/heading/README/05-the-way-of-a-request.svg" height="36" align="middle" alt="The way of a request"></a></span>
 
-<img src="images/diagrams/readme-request.webp" width="940" alt="Sequence: browser, load balancer, NGINX Ingress, catalog-service, CoreDNS, order-service and PostgreSQL">
+<img src="images/diagrams/readme-request.webp" width="940" alt="Sequence: browser, NGINX load balancer, NGINX Ingress Controller, catalog-service, CoreDNS, order-service and PostgreSQL">
 
 <a id="the-helm-charts"></a>
 
@@ -368,7 +368,7 @@ docker compose up -d --build                           # new images, then a roll
 The parent POMs, `learning-bom` and `super-pom`, are not on Maven Central. For `./mvnw` on your machine, install both once from
 their repositories. The Docker build fetches them by itself.
 
-Without a cluster, both services also run on your machine. The first one starts the PostgreSQL that all my projects share:
+Without a cluster, both services also run on your machine. They use the PostgreSQL installed on it (`localhost:5432`, database `postgres`, `admin` / `admin`):
 
 ```bash
 ./mvnw -pl catalog-service spring-boot:run             # http://localhost:8081/api/products

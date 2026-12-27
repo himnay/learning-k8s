@@ -32,7 +32,7 @@ n p orange 🗂️ catalog-service ^3,4 @w
   1 or 2 pods
 n db teal 🐘 postgres-0 ^4,3 @w
   StatefulSet + disk
-n i blue 🚪 NGINX Ingress ^4,4 @w
+n i blue 🚪 NGINX Ingress Controller ^4,4 @w
   host and path → Service
 n kp orange 🔀 kube-proxy ^2,5 @w
   Service address → pod
@@ -40,8 +40,10 @@ n lc green 📝 Log collector ^3,5 @w
   DaemonSet: one per node
 n hl blue 🖼️ Headlamp ^4,5 @w
   the dashboard
-n l grey ⚖️ Load balancer ^5,4
-  nginx, port 8088
+n gw blue 🚦 NGINX Gateway Fabric ^4,6 @w
+  lab 10: 90 % old, 10 % new
+n l blue ⚖️ NGINX load balancer ^5,4
+  ports 8088, 8443, 8089
 n u grey 👥 Users ^5,3
   browser, curl
 d => a : apply
@@ -92,8 +94,8 @@ note a p green: Now kube-proxy sends requests to it, and the Deployment stops th
 ! blue ⏪ When it fails | The new pod never gets Ready, so the old one stays. After 6 minutes Helm goes back to the last good version.
 === readme-request | One request: GET /api/products?expand=orders | seq 175 |
 n u grey 👤 Browser
-n l grey ⚖️ Load balancer
-n i blue 🚪 NGINX Ingress
+n l blue ⚖️ NGINX load balancer
+n i blue 🚪 NGINX Ingress Controller
 n c orange 🗂️ catalog-service
 n d purple 📖 CoreDNS
 n o orange 🛒 order-service
