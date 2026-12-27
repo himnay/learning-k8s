@@ -1,0 +1,22 @@
+# The most that all pods of the namespace may reserve together
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: shop
+spec:
+  hard:
+    requests.cpu: {{ .Values.quota.cpu | quote }}
+    requests.memory: {{ .Values.quota.memory }}
+    limits.memory: {{ .Values.quota.memory }}
+    pods: {{ .Values.quota.pods | quote }}
+---
+# For containers that say nothing. Without it the quota would refuse them
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: shop
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 50m, memory: 128Mi }
+      default: { memory: 128Mi }

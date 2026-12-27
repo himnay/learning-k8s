@@ -1,0 +1,21 @@
+# NetworkPolicy and DNS, seen from a pod in another namespace.
+#   kubectl apply -f labs/07-network-and-names.yaml
+#   kubectl exec -n lab client -- nslookup catalog-service.shop.svc.cluster.local     # the name is found ...
+#   kubectl exec -n lab client -- wget -qO- -T 3 http://catalog-service.shop/api/products     # ... but no answer: forbidden
+#   kubectl exec -n lab client -- nslookup postgres.shop.svc.cluster.local            # headless: the address of the pod
+#   kubectl exec -n lab client -- nslookup outside.lab.svc.cluster.local              # ExternalName: an alias
+#   kubectl delete -f labs/07-network-and-names.yaml
+apiVersion: v1
+kind: Pod
+metadata: { name: client, namespace: lab }
+spec:
+  terminationGracePeriodSeconds: 1
+  containers: [{ name: app, image: "busybox:1.38.0", command: [sleep, "3600"] }]
+---
+# ExternalName: a name in the cluster for something outside
+apiVersion: v1
+kind: Service
+metadata: { name: outside, namespace: lab }
+spec:
+  type: ExternalName
+  externalName: example.com

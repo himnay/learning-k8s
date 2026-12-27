@@ -1,0 +1,7 @@
+# The same images, other settings. Always two pods, so that the loss of one node isn't noticed.
+global:
+  environment: prod
+catalog:
+  autoscaling: { minReplicas: 2, maxReplicas: 2 }
+order:
+  autoscaling: { minReplicas: 2, maxReplicas: 2 }

@@ -1,0 +1,61 @@
+# DaemonSet: one pod on every node. This one reads what the containers of "shop" print and passes it on.
+# Here it only prints it again, which already shows the point: the lines are still there when the pod is gone.
+#   kubectl logs -n logging -l app=log-collector --prefix -f
+# A real cluster sends them to Loki, Elasticsearch or CloudWatch: change [OUTPUT].
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: log-collector
+  namespace: logging
+data:
+  fluent-bit.conf: |
+    [SERVICE]
+        Flush        2
+        Log_Level    warn
+    [INPUT]
+        Name             tail
+        Path             /var/log/containers/*_shop_*.log
+        Tag              shop.*
+        multiline.parser cri
+        Mem_Buf_Limit    5MB
+        DB               /state/positions.db
+        Read_from_Head   On
+    [OUTPUT]
+        Name   stdout
+        Match  shop.*
+        Format json_lines
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: log-collector
+  namespace: logging
+spec:
+  selector:
+    matchLabels: { app: log-collector }
+  template:
+    metadata:
+      labels: { app: log-collector }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: fluent-bit
+          image: fluent/fluent-bit:5.2.2
+          args: ["-c", "/config/fluent-bit.conf"]
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: logs, mountPath: /var/log, readOnly: true }
+            - { name: state, mountPath: /state }
+      volumes:
+        - name: config
+          configMap: { name: log-collector }
+        - name: logs
+          hostPath: { path: /var/log }
+        - name: state
+          emptyDir: {}

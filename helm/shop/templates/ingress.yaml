@@ -1,0 +1,22 @@
+# Rules for the ingress controller: which host and path lead to which Service
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [{{ .Values.host }}]
+      secretName: shop-tls
+  rules:
+    - host: {{ .Values.host }}
+      http:
+        paths:
+          {{- range list .Values.catalog .Values.order }}
+          - path: {{ .path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .name }}
+                port: { name: http }
+          {{- end }}

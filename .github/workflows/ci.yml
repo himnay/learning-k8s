@@ -1,0 +1,51 @@
+name: CI
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # The parent POMs are not on Maven Central, so install them into the runner's local repository first
+      - uses: actions/checkout@v4
+        with: { repository: himnay/learning-bom, path: learning-bom }
+      - uses: actions/checkout@v4
+        with: { repository: himnay/super-pom, path: super-pom }
+      - uses: actions/checkout@v4
+        with: { path: learning-k8s }
+      - uses: actions/setup-java@v4
+        with: { java-version: '27', distribution: zulu, cache: maven }
+      - run: mvn -B -ntp -N install
+        working-directory: learning-bom
+      - run: mvn -B -ntp -N install
+        working-directory: super-pom
+      - name: Build and test
+        run: mvn -B -ntp verify
+        working-directory: learning-k8s
+
+  # The real thing: start the cluster, deploy, and let the services call each other
+  cluster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build
+      - name: Both services answer through the Ingress
+        run: |
+          for path in 'products?expand=orders' 'orders?expand=products'; do
+            curl -fsS --retry 20 --retry-delay 2 --retry-all-errors -H 'Host: shop.localhost' "http://127.0.0.1:8088/api/$path" \
+              | tee /dev/stderr | grep -q calledInstance
+          done
+      - name: What went wrong?
+        if: failure()
+        run: |
+          export KUBECONFIG=$PWD/cluster/kubeconfig/kubeconfig.yaml
+          docker compose ps -a
+          docker compose logs deployer | sed -E 's/eyJ[A-Za-z0-9._-]+/<token>/'
+          kubectl get pods -A -o wide
+          kubectl get events -A --field-selector type=Warning

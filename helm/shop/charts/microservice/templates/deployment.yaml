@@ -1,0 +1,110 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "microservice.labels" . | nindent 4 }}
+spec:
+  # no "replicas": the HorizontalPodAutoscaler owns that number, and each deployment would reset it
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {{- include "microservice.selector" . | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1            # start one new pod first ...
+      maxUnavailable: 0      # ... and stop an old one only when the new one is ready
+  template:
+    metadata:
+      labels: {{- include "microservice.labels" . | nindent 8 }}
+      annotations:
+        # Environment variables are read at the start only. A changed setting changes this value, and so starts new pods
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Values.name }}
+      automountServiceAccountToken: false    # the service never calls the Kubernetes API
+      terminationGracePeriodSeconds: 35      # preStop 5 s + graceful shutdown 20 s + reserve
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+
+      # Spread over zones and nodes. A wish, not a must: with one node left, both pods may share it
+      topologySpreadConstraints:
+        {{- range list "topology.kubernetes.io/zone" "kubernetes.io/hostname" }}
+        - maxSkew: 1
+          topologyKey: {{ . }}
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "microservice.selector" $ | nindent 14 }}
+          matchLabelKeys: [pod-template-hash]     # count the new version only, not the pods it replaces
+        {{- end }}
+
+      # Runs to its end before the service starts
+      initContainers:
+        - name: wait-for-database
+          image: {{ .Values.waitImage | default "busybox:1.38.0" }}
+          command: ["sh", "-c", "until nc -z -w 2 $POSTGRES_HOST 5432; do echo waiting for $POSTGRES_HOST; sleep 2; done"]
+          envFrom:
+            - configMapRef: { name: {{ .Values.name }} }
+          securityContext: &locked-down
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsUser: 10001
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 16Mi }
+
+      containers:
+        - name: {{ .Values.name }}
+          image: "{{ required "image.repository is required" .Values.image.repository }}:{{ .Values.image.tag }}{{ with .Values.image.digest }}@{{ . }}{{ end }}"
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: management, containerPort: 8081 }
+          envFrom:
+            - configMapRef: { name: {{ .Values.name }} }
+          env:
+            # way 1 to use a Secret: one key as an environment variable
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.global.database.secretName }}, key: POSTGRES_USER }
+            # Downward API: what the pod knows about itself
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+          volumeMounts:
+            # way 2: as a file. It doesn't show up in "env", and it is refreshed when the Secret changes
+            - { name: database-password, mountPath: /etc/shop-secrets, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: *locked-down
+
+          # Has it finished starting? Until then the other two probes wait. Up to 2 minutes
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: management }
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 60
+          # Is it stuck? Then restart the container. Never ask for the database here
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: management }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Can it take requests? If not, it gets no traffic, but keeps running
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: management }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            # The pod is taken out of the Service and stopped at the same time. Wait until all nodes know it is leaving
+            preStop: { sleep: { seconds: 5 } }
+
+      volumes:
+        - name: database-password
+          secret:
+            secretName: {{ .Values.global.database.secretName }}
+            items: [{ key: POSTGRES_PASSWORD, path: POSTGRES_PASSWORD }]
+        - name: tmp            # the only place where the container may write
+          emptyDir: { sizeLimit: 64Mi }

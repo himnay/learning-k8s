@@ -1,0 +1,14 @@
+# The reverse proxy at the edge of the cluster. It reads the Ingress objects and turns them into NGINX rules.
+# This is F5's controller: the community project "ingress-nginx" was retired in March 2026.
+controller:
+  service:
+    type: LoadBalancer
+    externalTrafficPolicy: Cluster   # every node accepts traffic, also one without a controller pod
+  config:
+    entries:
+      ssl-redirect: "false"          # the redirect would lead to port 443 of your machine, not to 8443
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+  telemetryReporting:
+    enable: false

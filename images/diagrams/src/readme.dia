@@ -1,0 +1,118 @@
+=== readme-cluster | The cluster of this project: every part, numbered in the order of events | grid |
+n d grey 👩‍💻 Developer ^1,2
+  `docker compose up`
+  helm, kubectl
+z c blue 🎛️ Control plane: k3s-server
+n e teal 🗄️ Datastore ^2,1 @c
+  the state of the cluster
+  (etcd; here SQLite)
+n a blue 🔗 API server ^2,2 @c
+  login, rights, admission
+  everything goes through it
+n m purple 🔁 Controller manager ^3,1 @c
+  Deployment → ReplicaSet → pods
+  autoscaler: 1 or 2 pods
+n s purple 📅 Scheduler ^4,2 @c
+  picks a node for each pod
+z x purple 🧩 Add-ons
+n q purple 📈 metrics-server ^5,1 @x
+  CPU and memory of the pods
+n dns purple 📖 CoreDNS ^5,2 @x
+  `order-service` → address
+n g grey 📦 Registry ^1,3
+  the two images
+z w green 🖥️ Worker nodes: k3s-agent-1 (zone-a) and k3s-agent-2 (zone-b)
+n k green 👷 kubelet ^2,3 @w
+  starts and checks the pods
+n r green ⚙️ containerd ^2,4 @w
+  runs the containers
+n o orange 🛒 order-service ^3,3 @w
+  1 or 2 pods
+n p orange 🗂️ catalog-service ^3,4 @w
+  1 or 2 pods
+n db teal 🐘 postgres-0 ^4,3 @w
+  StatefulSet + disk
+n i blue 🚪 NGINX Ingress ^4,4 @w
+  host and path → Service
+n kp orange 🔀 kube-proxy ^2,5 @w
+  Service address → pod
+n lc green 📝 Log collector ^3,5 @w
+  DaemonSet: one per node
+n hl blue 🖼️ Headlamp ^4,5 @w
+  the dashboard
+n l grey ⚖️ Load balancer ^5,4
+  nginx, port 8088
+n u grey 👥 Users ^5,3
+  browser, curl
+d => a : apply
+a => e : save
+a => m : create
+a => s : place
+a => k : pods for this node
+k => r : start
+r => g : pull image
+r => p : run
+u => l : open the page
+l => i : any node
+i => p : /api/products
+p => o : ?expand=orders
+o => db : SQL
+! blue 👀 1 – 8: a deployment | Nobody gives orders. Each part watches the API server, does its own share and writes the result back.
+! orange 🌐 9 – 13: a request | A Service is only a name and an address. CoreDNS knows the name, and kube-proxy writes rules on every node that lead the address to a pod.
+=== readme-deploy | From helm upgrade to a pod that takes requests | seq 175 |
+n h grey 👩‍💻 helm
+n a blue 🔗 API server
+n c purple 🔁 Controllers
+n s purple 📅 Scheduler
+n k green 👷 kubelet
+n r green ⚙️ containerd
+n p orange 🗂️ New pod
+== Store the wish
+h => a : Deployment, Service, ConfigMap, Secret …
+a => a : who are you, may you, is it allowed? Then save
+a ~> h : saved. Nothing runs yet
+== Make it true
+c => a : watch: a new Deployment
+c => a : create a ReplicaSet and one pod
+s => a : watch: a pod without a node
+s => a : bind it to k3s-agent-1
+k => a : watch: a pod for me
+k => r : start the pod
+r => r : pull the image from the registry
+r => p : init container: wait for the database
+r => p : then catalog-service
+== Is it ready?
+k => p : startup probe, every 2 s
+p ~> k : UP
+k => p : readiness probe
+p ~> k : UP
+k => a : pod is Ready
+c => a : put its address into the EndpointSlice
+note a p green: Now kube-proxy sends requests to it, and the Deployment stops the old pod
+! blue ⏪ When it fails | The new pod never gets Ready, so the old one stays. After 6 minutes Helm goes back to the last good version.
+=== readme-request | One request: GET /api/products?expand=orders | seq 175 |
+n u grey 👤 Browser
+n l grey ⚖️ Load balancer
+n i blue 🚪 NGINX Ingress
+n c orange 🗂️ catalog-service
+n d purple 📖 CoreDNS
+n o orange 🛒 order-service
+n p teal 🐘 postgres-0
+u => l : shop.localhost:8088
+l => i : TCP to one of the two workers
+i => i : which rule fits?
+i => c : HTTP to one Ready pod
+c => p : select from product
+p ~> c : 3 products
+c => d : where is order-service?
+d ~> c : address of the Service
+c => o : GET /api/orders, without expand
+note c o orange: kube-proxy's rules swap the address of the Service for one of its pods
+o => p : select from customer_order
+p ~> o : 3 orders
+o ~> c : orders, and the name of this pod
+c ~> i : products with their orders
+i ~> l : 200 OK
+l ~> u : JSON
+! orange 🛟 When order-service is down | catalog-service waits 2 seconds at most and answers with the products and a warning.
+! green 🔒 NetworkPolicy | Only these ways are open. Every other connection in the namespace is refused.

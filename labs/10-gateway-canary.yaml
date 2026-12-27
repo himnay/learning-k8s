@@ -1,0 +1,41 @@
+# Canary: 90 % of the requests go to blue, 10 % to green. With the Gateway API, the successor of Ingress.
+# It needs lab 9 and a second controller, NGINX Gateway Fabric:
+#   docker compose run --rm deployer bash cluster/install-gateway.sh
+#   kubectl apply -f labs/09-blue-green.yaml -f labs/10-gateway-canary.yaml
+#   for i in $(seq 50); do curl -s http://color.localhost:8089; done | sort | uniq -c
+#   kubectl delete -f labs/10-gateway-canary.yaml -f labs/09-blue-green.yaml
+#
+# Owned by the platform team: the entrance
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: { name: public, namespace: lab }
+spec:
+  gatewayClassName: nginx
+  listeners:
+    - { name: http, protocol: HTTP, port: 8080, hostname: "*.localhost" }
+---
+# Owned by the team of the application: its own route
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: { name: color, namespace: lab }
+spec:
+  parentRefs: [{ name: public }]
+  hostnames: [color.localhost]
+  rules:
+    - backendRefs:
+        - { name: color-blue, port: 80, weight: 90 }
+        - { name: color-green, port: 80, weight: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: color-blue, namespace: lab }
+spec:
+  selector: { app: color, version: blue }
+  ports: [{ port: 80, targetPort: 8080 }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: color-green, namespace: lab }
+spec:
+  selector: { app: color, version: green }
+  ports: [{ port: 80, targetPort: 8080 }]

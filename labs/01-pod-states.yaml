@@ -1,0 +1,45 @@
+# Pods that go wrong, one for each status you will meet.
+#   kubectl apply -f labs/01-pod-states.yaml
+#   kubectl get pods -n lab -w
+#   kubectl describe pod <name> -n lab          # read the events at the end
+#   kubectl logs crash-loop -n lab --previous
+#   kubectl delete -f labs/01-pod-states.yaml
+apiVersion: v1
+kind: Pod
+metadata: { name: image-pull-back-off, namespace: lab }       # this image doesn't exist
+spec:
+  containers:
+    - { name: app, image: "busybox:0.0.0-does-not-exist" }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: crash-loop, namespace: lab }                # ends with an error: restart after 10 s, 20 s, 40 s ...
+spec:
+  containers:
+    - { name: app, image: "busybox:1.38.0", command: [sh, -c, "echo 'I cannot find my settings'; exit 1"] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: oom-killed, namespace: lab }                # wants more memory than its limit: exit code 137
+spec:
+  restartPolicy: Never
+  containers:
+    - name: app
+      image: busybox:1.38.0
+      command: [sh, -c, "exec tail /dev/zero"]                # tail keeps the "last line" of an endless stream
+      resources: { limits: { memory: 32Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: pending, namespace: lab }                   # no node has that much CPU: FailedScheduling
+spec:
+  containers:
+    - { name: app, image: "busybox:1.38.0", command: [sleep, "3600"], resources: { requests: { cpu: "500" } } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: succeeded, namespace: lab }                 # does its work and ends: phase Succeeded
+spec:
+  restartPolicy: Never
+  containers:
+    - { name: app, image: "busybox:1.38.0", command: [echo, done] }

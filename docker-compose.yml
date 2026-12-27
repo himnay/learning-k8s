@@ -1,0 +1,162 @@
+# A Kubernetes cluster in containers, with everything it needs:
+#
+#   docker compose up -d --build     # builds the services, starts the cluster, deploys; returns when all is ready
+#   docker compose logs deployer     # addresses and the token for the dashboard
+#   docker compose down              # stop, keep the data   (down -v: delete the cluster)
+#
+# http://shop.localhost:8088        the two services, with Swagger UI
+# http://dashboard.localhost:8088   Headlamp, the dashboard
+name: learning-k8s
+
+x-node: &node
+  image: rancher/k3s:v1.37.4-k3s1    # k3s: a complete, certified Kubernetes in one program
+  privileged: true                   # a node starts containers itself, so it needs full rights
+  mem_limit: 1536m                   # a busy cluster must not take the memory of your other containers
+  restart: unless-stopped
+  tmpfs: [/run, /var/run]
+  environment: &node-environment
+    K3S_TOKEN: learning-k8s          # nodes join the cluster with this word; local demo only
+
+x-worker: &worker
+  <<: *node
+  environment:
+    <<: *node-environment
+    K3S_URL: https://k3s-server:6443
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:10248/healthz"]   # the kubelet runs
+    interval: 3s
+    timeout: 3s
+    retries: 60
+  depends_on:
+    k3s-server: { condition: service_healthy }
+
+services:
+  # ── The cluster ─────────────────────────────────────────────────────────────
+  # Control plane: API server, scheduler, controllers and the database of the cluster
+  k3s-server:
+    <<: *node
+    hostname: k3s-server
+    command:
+      - server
+      - --disable=traefik                                         # we install the NGINX ingress controller
+      - --node-taint=node-role.kubernetes.io/control-plane:NoSchedule   # no applications on this node
+      - --secrets-encryption                                      # Secrets are encrypted on disk
+      - --tls-san=k3s-server
+      - --write-kubeconfig=/output/kubeconfig.yaml
+      - --write-kubeconfig-mode=644
+      - --kube-apiserver-arg=audit-policy-file=/etc/rancher/k3s/audit-policy.yaml
+      - --kube-apiserver-arg=audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log
+      - --kube-apiserver-arg=audit-log-maxsize=20
+      - --kube-apiserver-arg=audit-log-maxbackup=1
+    ports:
+      - "127.0.0.1:6443:6443"        # API server, for kubectl
+    volumes:
+      - k3s-server:/var/lib/rancher/k3s
+      - node-server:/etc/rancher/node          # the password of the node: without it, it may not come back
+      - ./cluster/registries.yaml:/etc/rancher/k3s/registries.yaml:ro
+      - ./cluster/audit-policy.yaml:/etc/rancher/k3s/audit-policy.yaml:ro
+      - ./cluster/kubeconfig:/output
+    healthcheck:
+      test: ["CMD-SHELL", "kubectl get --raw=/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  # Workers: they run the pods. Each plays another availability zone.
+  k3s-agent-1:
+    <<: *worker
+    hostname: k3s-agent-1
+    command: agent --node-label=topology.kubernetes.io/zone=zone-a --node-label=disktype=ssd
+    volumes:
+      - k3s-agent-1:/var/lib/rancher/k3s
+      - node-agent-1:/etc/rancher/node          # the password of the node: without it, it may not come back
+      - ./cluster/registries.yaml:/etc/rancher/k3s/registries.yaml:ro
+
+  k3s-agent-2:
+    <<: *worker
+    hostname: k3s-agent-2
+    command: agent --node-label=topology.kubernetes.io/zone=zone-b --node-label=disktype=hdd
+    volumes:
+      - k3s-agent-2:/var/lib/rancher/k3s
+      - node-agent-2:/etc/rancher/node          # the password of the node: without it, it may not come back
+      - ./cluster/registries.yaml:/etc/rancher/k3s/registries.yaml:ro
+
+  # Plays the cloud's load balancer: spreads the connections over the worker nodes
+  load-balancer:
+    image: nginx:1.30.9-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8088:80"          # Ingress, http
+      - "127.0.0.1:8443:443"         # Ingress, https
+      - "127.0.0.1:8089:8080"        # Gateway API (labs/10-gateway-canary)
+    volumes:
+      - ./cluster/load-balancer.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      deployer: { condition: service_completed_successfully }
+
+  # ── The images ──────────────────────────────────────────────────────────────
+  registry:
+    image: registry:3.1.5
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5001:5000"
+    volumes:
+      - registry:/var/lib/registry
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:5000/v2/"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  # These two only build an image. The services themselves run in the cluster.
+  catalog-image:
+    build: { context: ., args: { SERVICE: catalog-service } }
+    image: localhost:5001/shop/catalog-service:1.0.0
+    entrypoint: ["true"]
+
+  order-image:
+    build: { context: ., args: { SERVICE: order-service } }
+    image: localhost:5001/shop/order-service:1.0.0
+    entrypoint: ["true"]
+
+  # Pushes both images to the registry, where the nodes fetch them
+  image-push:
+    image: docker:29.10.2-cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock   # full control over Docker: fine on your own machine only
+    command:
+      - sh
+      - -ec
+      - |
+        docker push -q localhost:5001/shop/catalog-service:1.0.0
+        docker push -q localhost:5001/shop/order-service:1.0.0
+    depends_on:
+      registry: { condition: service_healthy }
+      catalog-image: { condition: service_completed_successfully }
+      order-image: { condition: service_completed_successfully }
+
+  # ── The deployment ──────────────────────────────────────────────────────────
+  # Runs kubectl and helm once: ingress controller, dashboard, log collector, and the shop
+  deployer:
+    image: alpine/k8s:1.37.4
+    environment:
+      SHOP_ENVIRONMENT: ${SHOP_ENVIRONMENT:-dev}    # dev or prod: helm/shop/values-<name>.yaml
+    volumes:
+      - ./cluster:/work/cluster:ro
+      - ./helm:/work/helm:ro
+    working_dir: /work
+    command: ["bash", "cluster/deploy.sh"]
+    depends_on:
+      k3s-server: { condition: service_healthy }
+      k3s-agent-1: { condition: service_healthy }
+      k3s-agent-2: { condition: service_healthy }
+      image-push: { condition: service_completed_successfully }
+
+volumes:
+  k3s-server:
+  k3s-agent-1:
+  k3s-agent-2:
+  node-server:
+  node-agent-1:
+  node-agent-2:
+  registry:

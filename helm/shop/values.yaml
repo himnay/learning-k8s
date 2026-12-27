@@ -1,0 +1,45 @@
+# What is the same everywhere. values-dev.yaml and values-prod.yaml hold only the differences.
+
+global:
+  environment: local
+  database:
+    host: postgres
+    secretName: postgres      # keys POSTGRES_USER and POSTGRES_PASSWORD
+
+host: shop.localhost
+
+database:
+  image: postgres:19.0-alpine
+  # Demo values. For a real password leave them out and name a Secret that something else creates,
+  # for example the External Secrets Operator from a vault.
+  user: admin
+  password: admin
+  existingSecret: ""
+  storage: 1Gi
+  backup:
+    schedule: "0 2 * * *"     # every night at 2
+    keep: 7                   # number of files
+
+quota:
+  cpu: "4"
+  memory: 3Gi
+  pods: "20"
+
+# ── The two services: settings of charts/microservice ─────────────────────────
+catalog:
+  name: catalog-service
+  image:
+    repository: localhost:5001/shop/catalog-service
+  path: /api/products
+  calledBy: [order-service]
+  config:
+    ORDER_SERVICE_URL: http://order-service
+
+order:
+  name: order-service
+  image:
+    repository: localhost:5001/shop/order-service
+  path: /api/orders
+  calledBy: [catalog-service]
+  config:
+    CATALOG_SERVICE_URL: http://catalog-service

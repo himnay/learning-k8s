@@ -1,0 +1,5 @@
+# On your machine the registry is localhost:5001. Inside a node that name means something else,
+# so the container runtime is told where to go instead.
+mirrors:
+  "localhost:5001":
+    endpoint: ["http://registry:5000"]

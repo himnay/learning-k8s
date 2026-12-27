@@ -1,0 +1,52 @@
+# Who runs where. The nodes have labels (docker-compose.yml): agent-1 is zone-a with an ssd, agent-2 zone-b with an hdd.
+#   kubectl apply -f labs/04-scheduling.yaml
+#   kubectl get pods -n lab -l lab=scheduling -o wide
+#   kubectl delete -f labs/04-scheduling.yaml
+apiVersion: v1
+kind: Pod
+metadata: { name: node-selector, namespace: lab, labels: { lab: scheduling } }     # must have an ssd: agent-1
+spec:
+  nodeSelector: { disktype: ssd }
+  terminationGracePeriodSeconds: 1
+  containers: [{ name: app, image: "busybox:1.38.0", command: [sleep, "3600"] }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: node-affinity, namespace: lab, labels: { lab: scheduling } }     # would like zone-b: agent-2
+spec:
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions: [{ key: topology.kubernetes.io/zone, operator: In, values: [zone-b] }]
+  terminationGracePeriodSeconds: 1
+  containers: [{ name: app, image: "busybox:1.38.0", command: [sleep, "3600"] }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: toleration, namespace: lab, labels: { lab: scheduling } }        # the control plane has a taint
+spec:
+  nodeSelector: { node-role.kubernetes.io/control-plane: "true" }                  # brings the pod there ...
+  tolerations: [{ key: node-role.kubernetes.io/control-plane, effect: NoSchedule }]   # ... and this lets it in
+  terminationGracePeriodSeconds: 1
+  containers: [{ name: app, image: "busybox:1.38.0", command: [sleep, "3600"] }]
+---
+# Two copies that must not share a node, so a third one stays Pending (there are two workers):
+#   kubectl scale deployment anti-affinity -n lab --replicas=3
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: anti-affinity, namespace: lab }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: anti-affinity } }
+  template:
+    metadata: { labels: { app: anti-affinity, lab: scheduling } }
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector: { matchLabels: { app: anti-affinity } }
+      terminationGracePeriodSeconds: 1
+      containers: [{ name: app, image: "busybox:1.38.0", command: [sleep, "3600"] }]

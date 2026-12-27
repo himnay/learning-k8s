@@ -1,0 +1,29 @@
+# Makes work for catalog-service, so that the autoscaler adds a second pod.
+#   kubectl apply -f labs/06-load.yaml
+#   kubectl get hpa -n shop -w                   # after about a minute: REPLICAS 1 → 2, about two minutes after the end back to 1
+#   kubectl get pods -n lab -l job-name=load     # a Job: three pods, each runs to its end
+#   kubectl delete -f labs/06-load.yaml
+apiVersion: batch/v1
+kind: Job
+metadata: { name: load, namespace: lab }
+spec:
+  completions: 3
+  parallelism: 3
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: curl
+          image: curlimages/curl:8.24.0
+          # From outside the namespace "shop" only the ingress controller gets in, so the way leads through it
+          command:
+            - sh
+            - -c
+            - |
+              end=$(( $(date +%s) + 150 ))
+              while [ $(date +%s) -lt $end ]; do
+                curl -s -o /dev/null -Z --parallel-max 20 -H 'Host: shop.localhost' \
+                  'http://nginx-ingress-controller.nginx-ingress/api/products?n=[1-500]' || sleep 1
+              done

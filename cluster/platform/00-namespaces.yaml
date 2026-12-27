@@ -1,0 +1,34 @@
+# A namespace sorts and limits; it doesn't protect by itself. The labels switch on Pod Security Admission.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+  labels:
+    # no root, no extra rights, no access to the node: the strictest level
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nginx-ingress
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: headlamp
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: logging
+  labels:
+    # the log collector must read files of the node
+    pod-security.kubernetes.io/enforce: privileged
+---
+# For the experiments in labs/. Delete it to clean up: kubectl delete namespace lab
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab
+  labels:
+    pod-security.kubernetes.io/enforce: baseline

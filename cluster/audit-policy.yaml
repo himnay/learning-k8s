@@ -1,0 +1,17 @@
+# Audit log: who changed what through the API server. The first matching rule counts.
+#   docker compose exec k3s-server tail -f /var/lib/rancher/k3s/server/logs/audit.log
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+  # reading Secrets is worth a line, but never write their content into the log
+  - level: Metadata
+    resources: [{ group: "", resources: [secrets] }]
+  # the cluster talks to itself all the time
+  - level: None
+    userGroups: ["system:nodes", "system:serviceaccounts:kube-system"]
+  - level: None
+    users: ["system:apiserver", "system:kube-scheduler", "system:kube-controller-manager", "system:k3s-controller"]
+  - level: None
+    verbs: [get, list, watch]
+  - level: Metadata

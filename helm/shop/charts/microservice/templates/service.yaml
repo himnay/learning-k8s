@@ -1,0 +1,19 @@
+# One fixed name and address for a changing group of pods: http://{{ .Values.name }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "microservice.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP            # reachable inside the cluster only; the Ingress leads here from outside
+  selector: {{- include "microservice.selector" . | nindent 4 }}
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+# The identity of the pods
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "microservice.labels" . | nindent 4 }}
+automountServiceAccountToken: false

@@ -1,0 +1,32 @@
+# Three kinds of containers in one pod: init container, sidecar and app. They share volumes and the network.
+#   kubectl apply -f labs/05-sidecar.yaml
+#   kubectl get pod sidecar -n lab -w                       # Init:0/2 → Init:1/2 → Running, READY 2/2
+#   kubectl logs sidecar -n lab -c app                      # reaches the sidecar on localhost
+#   kubectl logs sidecar -n lab -c web
+#   kubectl delete -f labs/05-sidecar.yaml
+apiVersion: v1
+kind: Pod
+metadata: { name: sidecar, namespace: lab }
+spec:
+  terminationGracePeriodSeconds: 1
+  initContainers:
+    # 1. runs to its end
+    - name: write-page
+      image: busybox:1.38.0
+      command: [sh, -c, "echo 'written by the init container' > /www/index.html"]
+      volumeMounts: [{ name: www, mountPath: /www }]
+    # 2. "restartPolicy: Always" makes it a sidecar: starts before the app, stops after it
+    - name: web
+      image: busybox:1.38.0
+      restartPolicy: Always
+      command: [httpd, -f, -v, -p, "8080", -h, /www]
+      startupProbe: { tcpSocket: { port: 8080 }, periodSeconds: 1 }
+      volumeMounts: [{ name: www, mountPath: /www }]
+  containers:
+    # 3. starts when the sidecar is up
+    - name: app
+      image: busybox:1.38.0
+      command: [sh, -c, "while true; do wget -qO- http://localhost:8080; sleep 5; done"]
+  volumes:
+    - name: www
+      emptyDir: {}

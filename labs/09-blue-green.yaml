@@ -1,0 +1,44 @@
+# Two versions run side by side; the selector of the Service decides which one gets the traffic.
+#   kubectl apply -f labs/09-blue-green.yaml
+#   kubectl exec -n lab deploy/blue -- wget -qO- http://color                                             # blue
+#   kubectl patch service color -n lab -p '{"spec":{"selector":{"app":"color","version":"green"}}}'       # switch
+#   kubectl exec -n lab deploy/blue -- wget -qO- http://color                                             # green
+#   kubectl delete -f labs/09-blue-green.yaml
+apiVersion: v1
+kind: Service
+metadata: { name: color, namespace: lab }
+spec:
+  selector: { app: color, version: blue }
+  ports: [{ port: 80, targetPort: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: blue, namespace: lab }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: color, version: blue } }
+  template:
+    metadata: { labels: { app: color, version: blue } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: busybox:1.38.0
+          command: [sh, -c, "mkdir /tmp/www && echo blue > /tmp/www/index.html && exec httpd -f -p 8080 -h /tmp/www"]
+          readinessProbe: { tcpSocket: { port: 8080 }, periodSeconds: 2 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: green, namespace: lab }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: color, version: green } }
+  template:
+    metadata: { labels: { app: color, version: green } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: busybox:1.38.0
+          command: [sh, -c, "mkdir /tmp/www && echo green > /tmp/www/index.html && exec httpd -f -p 8080 -h /tmp/www"]
+          readinessProbe: { tcpSocket: { port: 8080 }, periodSeconds: 2 }

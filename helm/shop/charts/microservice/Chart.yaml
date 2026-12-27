@@ -1,0 +1,5 @@
+apiVersion: v2
+name: microservice
+description: Everything one Spring Boot service needs to run in the cluster
+type: application
+version: 1.0.0

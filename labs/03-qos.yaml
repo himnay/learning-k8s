@@ -1,0 +1,33 @@
+# Three pods, three QoS classes. Kubernetes derives the class from requests and limits.
+#   kubectl apply -f labs/03-qos.yaml
+#   kubectl get pods -n lab -l lab=qos -o custom-columns=NAME:.metadata.name,QOS:.status.qosClass
+#   kubectl delete -f labs/03-qos.yaml
+apiVersion: v1
+kind: Pod
+metadata: { name: guaranteed, namespace: lab, labels: { lab: qos } }          # request = limit, for both
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: app
+      image: busybox:1.38.0
+      command: [sleep, "3600"]
+      resources: { requests: { cpu: 50m, memory: 32Mi }, limits: { cpu: 50m, memory: 32Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: burstable, namespace: lab, labels: { lab: qos } }           # something is set, but not everything
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: app
+      image: busybox:1.38.0
+      command: [sleep, "3600"]
+      resources: { requests: { cpu: 50m } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: best-effort, namespace: lab, labels: { lab: qos } }         # nothing is set: the first to go
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - { name: app, image: "busybox:1.38.0", command: [sleep, "3600"] }

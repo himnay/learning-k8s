@@ -1,0 +1,31 @@
+# Everything is forbidden in this namespace (templates/network.yaml of the shop). This opens what the service needs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "microservice.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "microservice.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: nginx-ingress }
+        {{- range .Values.calledBy }}
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: {{ . }} }
+        {{- end }}
+      ports: [{ port: 8080 }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: postgres }
+      ports: [{ port: 5432 }]
+    {{- range .Values.calledBy }}
+    # the two services call each other, so who may call this one is also called by it
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: {{ . }} }
+      ports: [{ port: 8080 }]
+    {{- end }}

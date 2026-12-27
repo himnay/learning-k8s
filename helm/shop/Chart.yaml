@@ -1,0 +1,14 @@
+apiVersion: v2
+name: shop
+description: The shop - PostgreSQL and two Spring Boot services
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+# One chart, used twice: charts/microservice is the pattern, "alias" gives each copy its own block in values.yaml
+dependencies:
+  - name: microservice
+    version: 1.0.0
+    alias: catalog
+  - name: microservice
+    version: 1.0.0
+    alias: order

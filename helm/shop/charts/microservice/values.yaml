@@ -1,0 +1,21 @@
+name: ""                    # required
+path: ""                    # the path of the API, for the Ingress
+calledBy: []                # the services that may call this one (NetworkPolicy)
+config: {}                  # extra environment variables, stored in the ConfigMap
+
+image:
+  repository: ""            # required
+  tag: 1.0.0
+  digest: ""                # sha256:...; wins over the tag
+
+# How many pods: the autoscaler decides, between these two numbers
+autoscaling:
+  minReplicas: 1
+  maxReplicas: 2
+  cpuPercent: 70            # of requests.cpu
+
+# What is reserved, and what may never be exceeded. Memory: both the same, so the node can't run out of it.
+# CPU: no limit, because a JVM needs much of it for the short time of its start.
+resources:
+  requests: { cpu: 200m, memory: 384Mi }
+  limits: { memory: 384Mi }

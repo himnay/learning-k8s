@@ -1,0 +1,7 @@
+*
+!mvnw
+!pom.xml
+!.mvn
+!catalog-service
+!order-service
+**/target

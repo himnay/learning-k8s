@@ -1,0 +1,30 @@
+# helm test shop -n shop
+apiVersion: v1
+kind: Pod
+metadata:
+  name: shop-test
+  labels: { app.kubernetes.io/name: shop-test }
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: curl
+      image: curlimages/curl:8.24.0
+      command:
+        - sh
+        - -ec
+        - |
+          get() { curl -fsS --retry 10 --retry-delay 2 --retry-all-errors --max-time 10 "$1"; }
+          get "http://{{ .Values.catalog.name }}{{ .Values.catalog.path }}?expand=orders" | tee /dev/stderr | grep -q '"calledInstance"'
+          get "http://{{ .Values.order.name }}{{ .Values.order.path }}?expand=products" | tee /dev/stderr | grep -q '"calledInstance"'
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }

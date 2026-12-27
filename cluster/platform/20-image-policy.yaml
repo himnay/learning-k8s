@@ -1,0 +1,32 @@
+# Admission: the API server's last check before it saves an object. This rule refuses pods in "shop" whose image
+# has no fixed version, because nobody can say later what such a pod really runs.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: images-need-a-version
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: images
+      expression: >-
+        (object.spec.containers + object.spec.?initContainers.orValue([])).map(c, c.image)
+  validations:
+    - expression: "variables.images.all(i, i.contains('@sha256:') || (i.matches(':[^/:]+$') && !i.endsWith(':latest')))"
+      messageExpression: "'use a fixed version instead of latest: ' + variables.images.join(', ')"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: images-need-a-version
+spec:
+  policyName: images-need-a-version
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels: { kubernetes.io/metadata.name: shop }

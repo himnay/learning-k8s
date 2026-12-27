@@ -1,0 +1,18 @@
+# Settings that may be read by everybody. Passwords belong in a Secret.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "microservice.labels" . | nindent 4 }}
+data:
+  SERVER_PORT: "8080"
+  MANAGEMENT_PORT: "8081"
+  SHOP_ENVIRONMENT: {{ .Values.global.environment | quote }}
+  POSTGRES_HOST: {{ .Values.global.database.host | quote }}
+  # the JVM takes its heap from the memory limit of the container; the rest is for threads and classes
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
+  # one JSON object per line, for the log collector
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+  {{- range $key, $value := .Values.config }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

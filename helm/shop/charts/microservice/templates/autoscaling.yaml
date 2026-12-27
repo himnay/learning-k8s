@@ -1,0 +1,32 @@
+# Adds and removes pods, depending on how much CPU they use
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "microservice.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ .Values.name }} }
+  minReplicas: {{ .Values.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ .Values.autoscaling.cpuPercent }} }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30     # don't react to the CPU a JVM needs for its start
+    scaleDown:
+      stabilizationWindowSeconds: 120    # default 300; shorter, so you can watch it
+---
+# Planned work, such as "kubectl drain", may take away one pod at a time.
+# Not "minAvailable: 1": with a single pod that would block every drain.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "microservice.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {{- include "microservice.selector" . | nindent 6 }}
