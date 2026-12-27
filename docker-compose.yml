@@ -36,6 +36,7 @@ services:
   k3s-server:
     <<: *node
     hostname: k3s-server
+    networks: { default: { ipv4_address: 10.77.0.10 } }
     command:
       - server
       - --disable=traefik                                         # we install the NGINX ingress controller
@@ -66,6 +67,7 @@ services:
   k3s-agent-1:
     <<: *worker
     hostname: k3s-agent-1
+    networks: { default: { ipv4_address: 10.77.0.11 } }
     command: agent --node-label=topology.kubernetes.io/zone=zone-a --node-label=disktype=ssd
     volumes:
       - k3s-agent-1:/var/lib/rancher/k3s
@@ -75,6 +77,7 @@ services:
   k3s-agent-2:
     <<: *worker
     hostname: k3s-agent-2
+    networks: { default: { ipv4_address: 10.77.0.12 } }
     command: agent --node-label=topology.kubernetes.io/zone=zone-b --node-label=disktype=hdd
     volumes:
       - k3s-agent-2:/var/lib/rancher/k3s
@@ -151,6 +154,15 @@ services:
       k3s-agent-1: { condition: service_healthy }
       k3s-agent-2: { condition: service_healthy }
       image-push: { condition: service_completed_successfully }
+
+networks:
+  default:
+    ipam:
+      config:
+        # The nodes have fixed addresses: k3s doesn't start when a node comes back with another one.
+        # The other containers get theirs from the upper half.
+        - subnet: 10.77.0.0/24
+          ip_range: 10.77.0.128/25
 
 volumes:
   k3s-server:
