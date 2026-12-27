@@ -7,7 +7,7 @@ practice: Helm charts, an NGINX ingress, a dashboard, autoscaling, network rules
 <a id="table-of-contents"></a>
 ## <a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a>
 
-1. 🚀 [Start](#start)
+1. 🚀 [Start Kubernetes and the apps](#start)
 2. 🗺️ [The whole picture](#the-whole-picture)
 3. 🔌 [The two services](#the-two-services)
 4. 📦 [What happens during a deployment](#what-happens-during-a-deployment)
@@ -22,37 +22,111 @@ practice: Helm charts, an NGINX ingress, a dashboard, autoscaling, network rules
 
 <a id="start"></a>
 
-## <span style="color:hsl(151,80%,58%)">1. 🚀 <a name="h-01-start"><img src="images/icons/heading/README/01-start.svg" height="36" align="middle" alt="Start"></a></span>
+## <span style="color:hsl(151,80%,58%)">1. 🚀 <a name="h-01-start-kubernetes-and-the-apps"><img src="images/icons/heading/README/01-start-kubernetes-and-the-apps.svg" height="36" align="middle" alt="Start Kubernetes and the apps"></a></span>
 
-You need Docker with about 3 GB of free memory. `kubectl` is useful, but not required.
+### <span style="color:hsl(20,80%,58%)">Step 1: What you need</span>
+
+- Docker with Compose, and about 3 GB of free memory for it
+- `kubectl`, if you want to look into the cluster from your terminal
+- the ports 6443, 5001, 8088, 8089 and 8443 free
+
+Java and Maven are not necessary: the services are built inside Docker.
+
+### <span style="color:hsl(80,80%,50%)">Step 2: Start everything</span>
 
 ```bash
-docker compose up -d --build      # two to three minutes; returns when everything runs
-docker compose logs deployer      # the addresses, and the token for the dashboard
+git clone https://github.com/himnay/learning-k8s.git
+cd learning-k8s
+docker compose up -d --build
 ```
 
-<img src="images/tables/README/addresses.webp" width="700" alt="Table: Addresses (Products, with their orders, Orders, with their products, Swagger UI of catalog-service, Swagger UI of order-service, Dashboard (Headlamp), The same services with https)">
+The first time this takes two to three minutes, and longer when the images still have to be downloaded. The command comes back when
+everything runs. In this order it
 
-<details><summary>Table as text (to search, copy and use the links)</summary>
+1. builds the images of `catalog-service` and `order-service`,
+2. starts Kubernetes: the control plane, then the two workers,
+3. pushes the images to the local registry,
+4. installs the ingress controller, the dashboard and the log collector,
+5. deploys PostgreSQL and the two services with Helm, and waits until they are ready,
+6. opens the entrance, the load balancer on port 8088.
 
-<!-- title: Addresses -->
-| What | Address |
-|---|---|
-| Products, with their orders | http://shop.localhost:8088/api/products?expand=orders |
-| Orders, with their products | http://shop.localhost:8088/api/orders?expand=products |
-| Swagger UI of catalog-service | http://shop.localhost:8088/api/products/swagger-ui.html |
-| Swagger UI of order-service | http://shop.localhost:8088/api/orders/swagger-ui.html |
-| Dashboard (Headlamp) | http://dashboard.localhost:8088 |
-| The same services with https | https://shop.localhost:8443/api/products (own certificate, so the browser warns) |
+### <span style="color:hsl(300,70%,60%)">Step 3: Is Kubernetes running?</span>
 
-</details>
+```bash
+export KUBECONFIG=$PWD/cluster/kubeconfig/kubeconfig.yaml      # fish: set -x KUBECONFIG $PWD/cluster/kubeconfig/kubeconfig.yaml
+kubectl get nodes                                              # three nodes, all Ready
+kubectl get pods -n shop                                       # catalog-service, order-service, postgres-0: READY 1/1
+```
+
+The variable counts for this terminal only. Your other clusters stay as they are.
+
+### <span style="color:hsl(165,80%,45%)">Step 4: Open the apps</span>
+
+```bash
+curl "http://shop.localhost:8088/api/products?expand=orders"
+curl "http://shop.localhost:8088/api/orders?expand=products"
+```
+
+All addresses are in the list [below](#addresses).
 
 Names that end in `.localhost` always lead to your own machine, so there is nothing to add to the hosts file.
 
+### <span style="color:hsl(45,80%,50%)">Step 5: Log in to the dashboard</span>
+
 ```bash
-docker compose down               # stop; the cluster and its data stay
-docker compose down -v            # delete the cluster
+docker compose logs deployer                                   # the token is near the end
 ```
+
+Open http://dashboard.localhost:8088 and paste the token.
+
+<a id="addresses"></a>
+
+### <span style="color:hsl(210,80%,58%)">Important addresses</span>
+
+<img src="images/tables/README/important-addresses.webp" width="680" alt="Table: Important addresses (Dashboard (Headlamp), Swagger UI of catalog-service, Swagger UI of order-service, Products, Products, with their orders, Orders, Orders, with their products, OpenAPI description (JSON), …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Important addresses -->
+| What | Address | Login |
+|---|---|---|
+| Dashboard (Headlamp) | http://dashboard.localhost:8088 | token from `docker compose logs deployer` |
+| Swagger UI of catalog-service | http://shop.localhost:8088/api/products/swagger-ui.html | none |
+| Swagger UI of order-service | http://shop.localhost:8088/api/orders/swagger-ui.html | none |
+| Products | http://shop.localhost:8088/api/products | none |
+| Products, with their orders | http://shop.localhost:8088/api/products?expand=orders | none |
+| Orders | http://shop.localhost:8088/api/orders | none |
+| Orders, with their products | http://shop.localhost:8088/api/orders?expand=products | none |
+| OpenAPI description (JSON) | http://shop.localhost:8088/api/products/v3/api-docs and http://shop.localhost:8088/api/orders/v3/api-docs | none |
+| The two services with https | https://shop.localhost:8443 plus the same path | own certificate, so the browser warns |
+| Images in the registry | http://localhost:5001/v2/_catalog | none |
+| Kubernetes API, for kubectl | https://localhost:6443 | `cluster/kubeconfig/kubeconfig.yaml` |
+| PostgreSQL in the cluster | `localhost:15432`, database `postgres`, after `kubectl port-forward -n shop postgres-0 15432:5432` | `admin` / `admin` |
+| Health of a service | http://localhost:9081/actuator/health, after `kubectl port-forward -n shop deploy/catalog-service 9081:8081` | none |
+| Canary of lab 10 | http://color.localhost:8089 | none |
+
+</details>
+
+### <span style="color:hsl(260,60%,65%)">Start, stop and restart later</span>
+
+<img src="images/tables/README/start-stop-and-restart.webp" width="700" alt="Table: Start, stop and restart (start Kubernetes and the apps, start Kubernetes only, without the apps, deploy the apps after a code change, restart one app, stop one app, start it again, pause everything, to get the …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Start, stop and restart -->
+| You want | Command |
+|---|---|
+| start Kubernetes and the apps | `docker compose up -d` |
+| start Kubernetes only, without the apps | `docker compose up -d k3s-server k3s-agent-1 k3s-agent-2` |
+| deploy the apps after a code change | `docker compose up -d --build` |
+| restart one app | `kubectl rollout restart deployment/order-service -n shop` |
+| stop one app | `kubectl scale deployment/order-service -n shop --replicas=0` |
+| start it again | `kubectl scale deployment/order-service -n shop --replicas=1` |
+| pause everything, to get the memory back | `docker compose stop`, later `docker compose up -d` |
+| stop everything, keep the data | `docker compose down` |
+| delete the cluster with all its data | `docker compose down -v` |
+
+</details>
 
 <a id="the-whole-picture"></a>
 
@@ -112,7 +186,7 @@ The answer says which pod gave it, and which pod of the other service it called:
 ```
 
 - ***No endless loop***: the inner call never contains `expand`.
-- ***One service down doesn't take the other one down***: after two seconds the caller answers without the missing part and adds a `warning`.
+- ***One service down doesn't take the other one down***: after two seconds at most, the caller answers without the missing part and adds a `warning`.
   Try it: `kubectl scale deployment order-service -n shop --replicas=0`. (With 0 the autoscaler pauses. Set it back to 1 afterwards.)
 
 <a id="what-happens-during-a-deployment"></a>
