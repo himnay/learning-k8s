@@ -25,6 +25,14 @@ metadata:
     # the log collector must read files of the node
     pod-security.kubernetes.io/enforce: privileged
 ---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    # the node exporter must see the processes and disks of the node
+    pod-security.kubernetes.io/enforce: privileged
+---
 # For the experiments in labs/. Delete it to clean up: kubectl delete namespace lab
 apiVersion: v1
 kind: Namespace

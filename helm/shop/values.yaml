@@ -2,6 +2,7 @@
 
 global:
   environment: local
+  otlpMetricsUrl: http://prometheus.monitoring:9090/api/v1/otlp/v1/metrics   # empty: send no metrics
   database:
     host: postgres
     secretName: postgres      # keys POSTGRES_USER and POSTGRES_PASSWORD

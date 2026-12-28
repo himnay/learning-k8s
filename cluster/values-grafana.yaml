@@ -1,0 +1,50 @@
+# Draws the numbers of Prometheus. The dashboards are the files in cluster/dashboards.
+adminUser: admin
+adminPassword: admin          # demo value; for anything else use admin.existingSecret
+testFramework: { enabled: false }
+rbac: { create: false }       # it never calls the Kubernetes API
+automountServiceAccountToken: false
+resources:
+  requests: { cpu: 50m, memory: 192Mi }
+  limits: { memory: 768Mi }
+readinessProbe: { timeoutSeconds: 5 }      # with the default of 1 second a busy Grafana loses its traffic
+
+ingress:
+  enabled: true
+  ingressClassName: nginx
+  annotations:
+    nginx.org/websocket-services: grafana
+  hosts: [grafana.localhost]
+
+grafana.ini:
+  server: { root_url: http://grafana.localhost:8088 }
+  security: { csrf_trusted_origins: grafana.localhost:8088 }     # the ingress passes the host on without the port
+  live: { allowed_origins: http://grafana.localhost:8088 }
+  analytics: { reporting_enabled: false, check_for_updates: false, check_for_plugin_updates: false }
+  plugins: { preinstall_disabled: true }     # no apps for logs, traces and profiles: nothing here sends those
+  dashboards: { default_home_dashboard_path: /var/lib/grafana/dashboards/kubernetes/kubernetes-all-in-one.json }
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        url: http://prometheus:9090
+        isDefault: true
+        jsonData: { timeInterval: 15s, httpMethod: POST }
+
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: kubernetes
+        folder: learning-k8s
+        type: file
+        disableDeletion: true
+        options: { path: /var/lib/grafana/dashboards/kubernetes }
+
+# deploy.sh makes this ConfigMap from the files
+dashboardsConfigMaps:
+  kubernetes: grafana-dashboards

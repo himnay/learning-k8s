@@ -48,7 +48,23 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus
+        include: health,info,metrics
+  # The service sends its metrics by itself, with OpenTelemetry (OTLP). Prometheus doesn't have to know the pods.
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}   # on in the cluster only
+        url: ${OTLP_METRICS_URL:http://localhost:9090/api/v1/otlp/v1/metrics}
+        step: 15s
+        base-time-unit: seconds                  # the default, milliseconds, would change the metric names
+  opentelemetry:
+    resource-attributes:
+      service.instance.id: ${POD_NAME:local}     # becomes the label "instance"; the application name becomes "job"
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true               # buckets, needed for p95
+        http.client.requests: true
   endpoint:
     health:
       show-components: always

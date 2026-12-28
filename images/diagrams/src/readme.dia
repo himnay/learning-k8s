@@ -42,6 +42,11 @@ n hl blue 🖼️ Headlamp ^4,5 @w
   the dashboard
 n gw blue 🚦 NGINX Gateway Fabric ^4,6 @w
   lab 10: 90 % old, 10 % new
+n pm purple 📈 Prometheus ^2,6 @w
+  asks the cluster
+  services send OTLP
+n gf blue 📊 Grafana ^3,6 @w
+  5 dashboards
 n l blue ⚖️ NGINX load balancer ^5,4
   ports 8088, 8443, 8089
 n u grey 👥 Users ^5,3

@@ -1,0 +1,104 @@
+# Collects and stores the numbers. Two ways lead in:
+#   pull  Prometheus asks the nodes, the pods and Kubernetes itself every 15 seconds (the jobs below)
+#   push  the two services send theirs with OpenTelemetry (OTLP) to /api/v1/otlp
+#   kubectl port-forward -n monitoring svc/prometheus 9090      then http://localhost:9090
+server:
+  fullnameOverride: prometheus
+  global:
+    scrape_interval: 15s
+    evaluation_interval: 15s
+  extraFlags: [web.enable-lifecycle, web.enable-otlp-receiver]
+  service: { servicePort: 9090 }
+  retention: 3d
+  retentionSize: 1500MB
+  persistentVolume: { size: 2Gi }
+  readinessProbeInitialDelay: 5
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }
+
+configmapReload:
+  prometheus:
+    resources:
+      requests: { cpu: 5m, memory: 16Mi }
+      limits: { memory: 32Mi }
+
+# The jobs of the chart try to fit every cluster. These five are what the dashboards need.
+scrapeConfigs:
+  prometheus: { enabled: false }
+  kubernetes-api-servers: { enabled: false }
+  kubernetes-nodes: { enabled: false }
+  kubernetes-nodes-cadvisor: { enabled: false }
+  kubernetes-service-endpoints: { enabled: false }
+  kubernetes-service-endpoints-slow: { enabled: false }
+  prometheus-pushgateway: { enabled: false }
+  kubernetes-services: { enabled: false }
+  kubernetes-pods: { enabled: false }
+  kubernetes-pods-slow: { enabled: false }
+
+# "cluster" and "origin_prometheus" name the cluster; the dashboards of the community select by them.
+extraScrapeConfigs: |
+  # CPU, memory, disk and network of every container, measured by the kubelet (cAdvisor)
+  - job_name: cadvisor
+    scheme: https
+    metrics_path: /metrics/cadvisor
+    authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
+    tls_config: { insecure_skip_verify: true }      # the certificate of a kubelet is signed by the node itself
+    kubernetes_sd_configs: [{ role: node }]
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_node_name], target_label: node }
+      - { source_labels: [__meta_kubernetes_node_label_kubernetes_io_os], target_label: kubernetes_io_os }
+      - { target_label: cluster, replacement: learning-k8s }
+      - { target_label: origin_prometheus, replacement: learning-k8s }
+    metric_relabel_configs:
+      - { source_labels: [__name__], regex: container_(tasks_state|memory_failures_total|blkio.*|pressure.*), action: drop }
+
+  # How full the volumes are. k3s runs in one process, so this address also has thousands of other numbers: keep only these
+  - job_name: kubelet
+    scheme: https
+    authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
+    tls_config: { insecure_skip_verify: true }
+    kubernetes_sd_configs: [{ role: node }]
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_node_name], target_label: node }
+      - { target_label: cluster, replacement: learning-k8s }
+      - { target_label: origin_prometheus, replacement: learning-k8s }
+    metric_relabel_configs:
+      - { source_labels: [__name__], regex: kubelet_volume_stats_.*, action: keep }
+
+  # The objects of Kubernetes as numbers: pods and their states, requests, limits, replicas
+  - job_name: kube-state-metrics
+    honor_labels: true                              # "namespace" and "pod" are those of the object, not of this exporter
+    static_configs:
+      - targets: [prometheus-kube-state-metrics:8080]
+        labels: { cluster: learning-k8s, origin_prometheus: learning-k8s }
+
+  # The machine below a node
+  - job_name: node-exporter
+    kubernetes_sd_configs: [{ role: pod, namespaces: { names: [monitoring] } }]
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name], regex: prometheus-node-exporter, action: keep }
+      - { source_labels: [__meta_kubernetes_pod_node_name], target_label: instance }
+      - { source_labels: [__meta_kubernetes_pod_node_name], target_label: node }
+      - { target_label: cluster, replacement: learning-k8s }
+      - { target_label: origin_prometheus, replacement: learning-k8s }
+
+  - job_name: coredns
+    static_configs:
+      - targets: [kube-dns.kube-system:9153]
+        labels: { cluster: learning-k8s, origin_prometheus: learning-k8s }
+
+kube-state-metrics:
+  # It may list Secrets, because the dashboards count them. It publishes names only, never values.
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 96Mi }
+
+prometheus-node-exporter:
+  hostRootFsMount: { mountPropagation: None }       # "/" of a node that is a container isn't a shared mount
+  resources:
+    requests: { cpu: 10m, memory: 16Mi }
+    limits: { memory: 48Mi }
+
+alertmanager: { enabled: false }
+prometheus-pushgateway: { enabled: false }

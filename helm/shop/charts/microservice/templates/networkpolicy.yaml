@@ -22,6 +22,11 @@ spec:
         - podSelector:
             matchLabels: { app.kubernetes.io/name: postgres }
       ports: [{ port: 5432 }]
+    # its metrics, with OpenTelemetry
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports: [{ port: 9090 }]
     {{- range .Values.calledBy }}
     # the two services call each other, so who may call this one is also called by it
     - to:

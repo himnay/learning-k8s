@@ -2,7 +2,7 @@
 
 A real Kubernetes cluster on your own machine, started by one Docker Compose command, with two small Spring Boot services
 in it. Both read their own tables in PostgreSQL, and each can call the other. Around them is what a cluster needs in
-practice: Helm charts, an NGINX ingress, a dashboard, autoscaling, network rules and backups. Eleven small labs show the rest.
+practice: Helm charts, an NGINX ingress, a dashboard, monitoring with Prometheus and Grafana, autoscaling, network rules and backups. Eleven small labs show the rest.
 
 <a id="table-of-contents"></a>
 ## <a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a>
@@ -26,7 +26,7 @@ practice: Helm charts, an NGINX ingress, a dashboard, autoscaling, network rules
 
 ### <span style="color:hsl(20,80%,58%)">Step 1: What you need</span>
 
-- Docker with Compose, and about 3 GB of free memory for it
+- Docker with Compose, and about 4 GB of free memory for it
 - `kubectl`, if you want to look into the cluster from your terminal
 - the ports 6443, 5001, 8088, 8089 and 8443 free
 
@@ -46,7 +46,7 @@ everything runs. In this order it
 1. builds the images of `catalog-service` and `order-service`,
 2. starts Kubernetes: the control plane, then the two workers,
 3. pushes the images to the local registry,
-4. installs the ingress controller, the dashboard and the log collector,
+4. installs the ingress controller, the dashboard, the log collector, Prometheus and Grafana,
 5. deploys PostgreSQL and the two services with Helm, and waits until they are ready,
 6. opens the entrance, the load balancer on port 8088.
 
@@ -79,11 +79,13 @@ docker compose logs deployer                                   # the token is ne
 
 Open http://dashboard.localhost:8088 and paste the token.
 
+The numbers of the cluster and of the two services are in [Grafana](#grafana): http://grafana.localhost:8088, `admin` / `admin`.
+
 <a id="addresses"></a>
 
 ### <span style="color:hsl(210,80%,58%)">Important addresses</span>
 
-<img src="images/tables/README/important-addresses.webp" width="680" alt="Table: Important addresses (Dashboard (Headlamp), Swagger UI of catalog-service, Swagger UI of order-service, Products, Products, with their orders, Orders, Orders, with their products, OpenAPI description (JSON), …)">
+<img src="images/tables/README/important-addresses.webp" width="671" alt="Table: Important addresses (Dashboard (Headlamp), Swagger UI of catalog-service, Swagger UI of order-service, Products, Products, with their orders, Orders, Orders, with their products, OpenAPI description (JSON), …)">
 
 <details><summary>Table as text (to search, copy and use the links)</summary>
 
@@ -91,6 +93,7 @@ Open http://dashboard.localhost:8088 and paste the token.
 | What | Address | Login |
 |---|---|---|
 | Dashboard (Headlamp) | http://dashboard.localhost:8088 | token from `docker compose logs deployer` |
+| Grafana | http://grafana.localhost:8088 | `admin` / `admin` |
 | Swagger UI of catalog-service | http://shop.localhost:8088/api/products/swagger-ui.html | none |
 | Swagger UI of order-service | http://shop.localhost:8088/api/orders/swagger-ui.html | none |
 | Products | http://shop.localhost:8088/api/products | none |
@@ -103,6 +106,7 @@ Open http://dashboard.localhost:8088 and paste the token.
 | Kubernetes API, for kubectl | https://localhost:6443 | `cluster/kubeconfig/kubeconfig.yaml` |
 | PostgreSQL in the cluster | `localhost:15432`, database `postgres`, after `kubectl port-forward -n shop postgres-0 15432:5432` | `admin` / `admin` |
 | Health of a service | http://localhost:9081/actuator/health, after `kubectl port-forward -n shop deploy/catalog-service 9081:8081` | none |
+| Prometheus | http://localhost:9090, after `kubectl port-forward -n monitoring svc/prometheus 9090` | none |
 | Canary of lab 10 | http://color.localhost:8089 | none |
 
 </details>
@@ -290,6 +294,46 @@ kubectl port-forward -n shop postgres-0 15432:5432                  # the databa
 
 `cluster/kubeconfig/kubeconfig.yaml` gives full control over this cluster. It is not in Git.
 
+<a id="grafana"></a>
+
+### <span style="color:hsl(20,80%,58%)">Grafana: the numbers</span>
+
+Open http://grafana.localhost:8088 and log in with `admin` / `admin`. Grafana then asks for a new password: choose ***Skip***.
+On every dashboard, the menu ***Switch dashboard*** at the top leads to the other ones and keeps the time range.
+
+<img src="images/grafana-all-in-one.webp" width="1000" alt="The dashboard Kubernetes / All in one: CPU, memory, pods, objects and nodes of the cluster">
+
+<img src="images/tables/README/the-dashboards.webp" width="700" alt="Table: The dashboards (Kubernetes / All in one, Kubernetes / Views / Global, K8S Dashboard, Kubernetes Dashboard, Spring Boot / catalog-service and order-service)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: The dashboards -->
+| Dashboard | What it shows | From |
+|---|---|---|
+| Kubernetes / All in one | the start page: every widget of the next three, once. Filter by node, namespace and pod | made for this project |
+| Kubernetes / Views / Global | the whole cluster | [15757](https://grafana.com/grafana/dashboards/15757-kubernetes-views-global/) |
+| K8S Dashboard | nodes, pods and containers in big tables | [15661](https://grafana.com/grafana/dashboards/15661-k8s-dashboard-en-20250125/) |
+| Kubernetes Dashboard | the cluster, disk and CoreDNS | [18283](https://grafana.com/grafana/dashboards/18283-kubernetes-dashboard/) |
+| Spring Boot / catalog-service and order-service | requests, calls to the other service, JVM, database connections | [learning-observability](https://github.com/himnay/learning-observability) |
+
+</details>
+
+The numbers reach Prometheus in two ways:
+
+- ***Kubernetes: Prometheus asks.*** Every 15 seconds it reads the kubelets (containers), kube-state-metrics (objects such as pods and
+  Deployments), the node exporter (the machine) and CoreDNS. The five jobs are in [values-prometheus.yaml](cluster/values-prometheus.yaml).
+- ***The two services: they send.*** `spring-boot-starter-opentelemetry` sends their metrics with OpenTelemetry (OTLP) straight to Prometheus. So
+  Prometheus doesn't have to know which pods exist. The label `job` is the service and `instance` is the pod.
+
+A dashboard is a file in [cluster/dashboards](cluster/dashboards). Changes in the browser are not saved: export the dashboard as JSON, replace the
+file and run `docker compose up -d`. A few queries of the three dashboards from grafana.com are changed, because the names of some
+metrics are newer here. In 18283, two memory widgets and the time zone are corrected.
+
+> Every node reports the CPU and memory of the whole machine, because all three are containers on it. So the capacity of the cluster counts three
+> times, and the percentages of the cluster are too low by the same factor. What pods and nodes *use* is correct.
+
+<img src="images/grafana-spring-boot.webp" width="1000" alt="The dashboard of the two Spring Boot services: uptime, heap, CPU, threads and garbage collection of order-service">
+
 <a id="labs"></a>
 
 ## <span style="color:hsl(227,80%,58%)">9. 🧪 <a name="h-09-labs"><img src="images/icons/heading/README/09-labs.svg" height="36" align="middle" alt="Labs"></a></span>
@@ -323,7 +367,7 @@ Each file explains itself in its first lines: what to run, and what to look for.
 
 The order follows my notes about the core of Kubernetes.
 
-<img src="images/tables/README/which-concept-is-where.webp" width="745" alt="Table: Which concept is where (Architecture, nodes, container runtime, Pod, init container, sidecar, Deployment, ReplicaSet, rolling update, rollback, Blue-green, canary, StatefulSet, volumes, CronJob, Job, …)">
+<img src="images/tables/README/which-concept-is-where.webp" width="714" alt="Table: Which concept is where (Architecture, nodes, container runtime, Pod, init container, sidecar, Deployment, ReplicaSet, rolling update, rollback, Blue-green, canary, StatefulSet, volumes, CronJob, Job, …)">
 
 <details><summary>Table as text (to search, copy and use the links)</summary>
 
@@ -348,6 +392,7 @@ The order follows my notes about the core of Kubernetes.
 | Service account, token, RBAC | [10-dashboard-user.yaml](cluster/platform/10-dashboard-user.yaml), lab 8 |
 | Namespace, NetworkPolicy, Pod Security | [network.yaml](helm/shop/templates/network.yaml), [00-namespaces.yaml](cluster/platform/00-namespaces.yaml), lab 7 |
 | Admission policy | [20-image-policy.yaml](cluster/platform/20-image-policy.yaml): refuses images without a fixed version |
+| Monitoring, metrics, OpenTelemetry | [values-prometheus.yaml](cluster/values-prometheus.yaml), [values-grafana.yaml](cluster/values-grafana.yaml), [Grafana](#grafana) |
 | Audit log | [audit-policy.yaml](cluster/audit-policy.yaml) |
 | CI/CD | [ci.yml](.github/workflows/ci.yml): tests, then the whole cluster |
 
@@ -398,7 +443,7 @@ kubectl logs -n nginx-ingress deploy/nginx-ingress-controller         # does the
 | You see | Reason | What to do |
 |---|---|---|
 | `docker compose up` waits at the deployer | something doesn't get ready; after six minutes Helm gives up | `docker compose logs deployer`, then the commands above |
-| nodes change to `NotReady`, everything is slow | Docker has too little memory | stop other containers, or give Docker Desktop more memory |
+| nodes change to `NotReady`, everything is slow, Grafana doesn't load | Docker has too little memory | stop other containers, or give Docker Desktop more memory |
 | `port is already allocated` | another program uses 6443, 5001, 8088, 8089 or 8443 | change the left number in `docker-compose.yml` |
 | `too many open files` in the log of a node | several clusters run on one Linux kernel | `sudo sysctl fs.inotify.max_user_instances=512` |
 

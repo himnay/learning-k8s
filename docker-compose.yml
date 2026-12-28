@@ -6,12 +6,13 @@
 #
 # http://shop.localhost:8088        the two services, with Swagger UI
 # http://dashboard.localhost:8088   Headlamp, the dashboard
+# http://grafana.localhost:8088     Grafana, the numbers of the cluster and of the services
 name: learning-k8s
 
 x-node: &node
   image: rancher/k3s:v1.37.4-k3s1    # k3s: a complete, certified Kubernetes in one program
   privileged: true                   # a node starts containers itself, so it needs full rights
-  mem_limit: 1536m                   # a busy cluster must not take the memory of your other containers
+  mem_limit: 2g                      # a busy cluster must not take the memory of your other containers
   restart: unless-stopped
   tmpfs: [/run, /var/run]
   environment: &node-environment
@@ -139,7 +140,7 @@ services:
       order-image: { condition: service_completed_successfully }
 
   # ── The deployment ──────────────────────────────────────────────────────────
-  # Runs kubectl and helm once: ingress controller, dashboard, log collector, and the shop
+  # Runs kubectl and helm once: ingress controller, dashboard, log collector, Prometheus, Grafana, and the shop
   deployer:
     image: alpine/k8s:1.37.4
     environment:

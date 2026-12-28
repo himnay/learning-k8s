@@ -41,6 +41,20 @@ jobs:
             curl -fsS --retry 20 --retry-delay 2 --retry-all-errors -H 'Host: shop.localhost' "http://127.0.0.1:8088/api/$path" \
               | tee /dev/stderr | grep -q calledInstance
           done
+      - name: Grafana has the dashboards, and the numbers of the cluster and of both services arrive
+        run: |
+          grafana() { curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -u admin:admin -H 'Host: grafana.localhost' "$@"; }
+          test "$(grafana 'http://127.0.0.1:8088/api/search?type=dash-db' | jq length)" = 5
+          for metric in kube_pod_info node_memory_MemTotal_bytes 'container_memory_working_set_bytes{pod!=""}' \
+                        'jvm_memory_used_bytes{job="catalog-service"}' 'jvm_memory_used_bytes{job="order-service"}'; do
+            for attempt in $(seq 20); do
+              count=$(grafana http://127.0.0.1:8088/api/datasources/proxy/uid/prometheus/api/v1/query --data-urlencode "query=count($metric)" | jq -r '.data.result[0].value[1] // 0')
+              [ "$count" -gt 0 ] && break
+              sleep 3
+            done
+            echo "$metric: $count"
+            [ "$count" -gt 0 ]
+          done
       - name: What went wrong?
         if: failure()
         run: |
